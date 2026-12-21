@@ -14,6 +14,23 @@
 
 #include "matrix_structs.hpp"
 
+#ifdef USE_MKL
+#include <mkl.h>
+
+inline const char *mkl_status_to_string(sparse_status_t status) {
+    switch (status) {
+    case SPARSE_STATUS_SUCCESS: return "Success";
+    case SPARSE_STATUS_NOT_INITIALIZED: return "Not initialized";
+    case SPARSE_STATUS_ALLOC_FAILED: return "Memory allocation failed";
+    case SPARSE_STATUS_INVALID_VALUE: return "Invalid value";
+    case SPARSE_STATUS_EXECUTION_FAILED: return "Execution failed";
+    case SPARSE_STATUS_INTERNAL_ERROR: return "Internal error";
+    case SPARSE_STATUS_NOT_SUPPORTED: return "Operation not supported";
+    default: return "Unknown MKL status";
+    }
+}
+#endif
+
 #ifdef _OPENMP
 #include <omp.h>
 #endif
@@ -33,11 +50,20 @@
 #define GET_THREAD_ID ULL tid = 0;
 #endif
 
+#ifdef USE_MKL
 #define CHECK_MKL_STATUS(status, message)                                      \
-    if ((status) != SPARSE_STATUS_SUCCESS) {                                   \
-        fprintf(stderr, "ERROR: %s\n", (message));                             \
-        exit(EXIT_FAILURE);                                                    \
-    }
+    do {                                                                       \
+        sparse_status_t mkl_status = (status);                                 \
+        if (mkl_status == SPARSE_STATUS_NOT_SUPPORTED) {                       \
+            fprintf(stderr, "WARNING: %s: %s\n", (message),                    \
+                    mkl_status_to_string(mkl_status));                         \
+        } else if (mkl_status != SPARSE_STATUS_SUCCESS) {                      \
+            fprintf(stderr, "ERROR: %s: %s\n", (message),                      \
+                    mkl_status_to_string(mkl_status));                         \
+            exit(EXIT_FAILURE);                                                \
+        }                                                                      \
+    } while (0)
+#endif
 
 #define CUDA_CHECK(cmd)                                                        \
     do {                                                                       \
